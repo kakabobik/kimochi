@@ -173,7 +173,8 @@ fn now_ms() -> u64 {
 /// Whether this build checks on its own: a bundle, never a `tauri dev` binary (there is no
 /// `.app` or AppImage to replace), unless a test endpoint is set.
 fn automatic() -> bool {
-    !cfg!(debug_assertions) || std::env::var_os("KIMOCHI_UPDATE_ENDPOINT").is_some()
+    std::env::var_os("KIMOCHI_DECK_DEV").is_none()
+        && (!cfg!(debug_assertions) || std::env::var_os("KIMOCHI_UPDATE_ENDPOINT").is_some())
 }
 
 /// Why this build may not download and install an update (`None`: it may). A `tauri dev` binary may check, but
@@ -244,6 +245,9 @@ impl Updates {
     /// Ask each endpoint in turn ([module docs](self)): the first offer wins; "no update" from one
     /// still asks the next; the result is "no update" if any endpoint answered, else the last error.
     async fn check_endpoints(&self) -> Result<Option<Update>, String> {
+        if std::env::var_os("KIMOCHI_DECK_DEV").is_some() {
+            return Ok(None);
+        }
         let mut answered = false;
         let mut error = None;
         for endpoint in self.endpoints()? {
@@ -940,15 +944,7 @@ mod flatpak_update {
 }
 
 pub fn install(app: &tauri::AppHandle, report: impl Fn(Value) + Send + Sync + 'static, before_exit: fn()) {
-    let has_endpoints = app
-        .config()
-        .plugins
-        .0
-        .get("updater")
-        .and_then(|c| c.get("endpoints"))
-        .and_then(Value::as_array)
-        .is_some_and(|endpoints| !endpoints.is_empty());
-    let automatic = automatic() && (has_endpoints || std::env::var_os("KIMOCHI_UPDATE_ENDPOINT").is_some());
+    let automatic = automatic();
     let updates = Arc::new(Updates {
         app: app.clone(),
         inner: Mutex::new(Inner {
