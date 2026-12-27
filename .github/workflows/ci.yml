@@ -414,6 +414,7 @@ jobs:
       # Step-level env is not visible to a step's own `if`, so expose the gates at job level.
       HAS_WINDOWS_SIGNING: ${{ secrets.AZURE_TENANT_ID != '' }}
       HAS_APPLE_SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_UPDATER_SIGNING: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -608,6 +609,7 @@ jobs:
       # signature covers the bytes users download. The key is the TAURI_SIGNING_PRIVATE_KEY secret
       # (`tauri signer generate`); its public half is `plugins.updater.pubkey` in tauri.conf.json.
       - name: Updater artifacts
+        if: needs.plan.outputs.mode == 'release' || env.HAS_UPDATER_SIGNING == 'true'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -652,7 +654,7 @@ jobs:
 
       # A trial's bundles, to download from the run's page and try.
       - name: Collect trial updater artifacts
-        if: needs.plan.outputs.mode == 'trial'
+        if: needs.plan.outputs.mode == 'trial' && env.HAS_UPDATER_SIGNING == 'true'
         run: cp -R ../updater trial-updater
       # A trial's bundles, to download from the run's page and try.
       - name: Upload trial bundles

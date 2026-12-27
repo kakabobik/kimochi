@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// `tauri.conf.json`'s identifier: the data folders are named after it (a test keeps them equal).
-pub const IDENTIFIER: &str = "dev.kimochi.app";
+pub const IDENTIFIER: &str = "dev.kimochi.app.test";
 /// This build's flavor, and the other one's: a release CLI can drive a development app (macOS
 /// runs one Kimochi at a time, so there is never a choice to make there).
 pub const FLAVOR: &str = if cfg!(dev) { "dev" } else { "release" };

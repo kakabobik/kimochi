@@ -940,7 +940,15 @@ mod flatpak_update {
 }
 
 pub fn install(app: &tauri::AppHandle, report: impl Fn(Value) + Send + Sync + 'static, before_exit: fn()) {
-    let automatic = automatic();
+    let has_endpoints = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|c| c.get("endpoints"))
+        .and_then(Value::as_array)
+        .is_some_and(|endpoints| !endpoints.is_empty());
+    let automatic = automatic() && (has_endpoints || std::env::var_os("KIMOCHI_UPDATE_ENDPOINT").is_some());
     let updates = Arc::new(Updates {
         app: app.clone(),
         inner: Mutex::new(Inner {

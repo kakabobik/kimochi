@@ -537,9 +537,18 @@ fn unsupported(reason: &str) -> Value {
     })
 }
 
+const DEV_SHORTCUT: &str = "The Kimochi Dev Steam shortcut is managed by the Deck deployment script.";
+
+fn deployment_managed() -> bool {
+    std::env::var_os("KIMOCHI_DECK_DEV").is_some()
+}
+
 /// `steam_library_status() -> SteamLibraryStatus` (COMMANDS.md → Steam library).
 #[tauri::command]
 pub async fn steam_library_status() -> Value {
+    if deployment_managed() {
+        return unsupported(DEV_SHORTCUT);
+    }
     #[cfg(target_os = "linux")]
     {
         tauri::async_runtime::spawn_blocking(host::status).await.unwrap_or_else(|e| unsupported(&e.to_string()))
@@ -553,6 +562,9 @@ pub async fn steam_library_status() -> Value {
 /// `steam_library_add() -> {state, message, appId, status}` (COMMANDS.md → Steam library).
 #[tauri::command]
 pub async fn steam_library_add(app: tauri::AppHandle) -> Value {
+    if deployment_managed() {
+        return json!({"state": "unsupported", "message": DEV_SHORTCUT, "appId": null, "status": unsupported(DEV_SHORTCUT)});
+    }
     #[cfg(target_os = "linux")]
     {
         use tauri::Manager;
@@ -586,6 +598,10 @@ pub fn open_url(url: &str) -> Result<(), String> {
 
 /// At launch (Linux): give Kimochi's existing entry any library art it is missing.
 pub fn start() {
+    #[cfg(target_os = "linux")]
+    if deployment_managed() {
+        return;
+    }
     #[cfg(target_os = "linux")]
     std::thread::Builder::new()
         .name("steam-library".into())
