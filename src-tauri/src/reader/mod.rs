@@ -7,6 +7,7 @@ pub mod popover;
 pub mod relay_media;
 pub mod translate;
 pub mod vndb;
+pub mod word_context;
 pub mod yomitan;
 pub mod yomitan_host;
 pub mod yomitan_install;

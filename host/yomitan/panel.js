@@ -832,10 +832,19 @@ function install() {
       // the only record of whether a lookup produced a popup: these windows are
       // capture-protected, so a screenshot cannot answer it.
       const { observePopups } = await import(asset('/spike/popup-bridge.js'))
+      const { createYomitanContext } = await import(asset('/ui/yomitan-context.js'))
+      let contextLanguage = await tauri.core.invoke('settings_get', { key: 'language' }).catch(() => null)
+      await tauri.event.listen('settings:changed', ({ payload }) => {
+        if (payload?.key === 'language') contextLanguage = payload.value
+      })
       const observed = await observePopups({
         log: (value) => hub.log(value),
         window: hub.label,
-        remote: remotePopup
+        remote: remotePopup,
+        onContent: createYomitanContext(
+          (command, args) => tauri.core.invoke(command, args),
+          () => contextLanguage === 'en'
+        )
       })
       if (platformInfo().os === 'win') {
         const { installWindowsPointer } = await import(asset('/spike/windows-pointer.js'))

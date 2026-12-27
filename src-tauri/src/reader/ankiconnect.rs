@@ -179,7 +179,7 @@ fn request(action: &str, params: Value, key: Option<&str>) -> Value {
     body
 }
 
-async fn call<R: for<'de> Deserialize<'de>>(
+pub(super) async fn call<R: for<'de> Deserialize<'de>>(
     settings: &Settings,
     url: &str,
     action: &str,

@@ -21,6 +21,7 @@ import { padButtons, startRegionPad } from './region-pad.js'
 import { buttonName, pageMenuKey } from './controller-input.js'
 import { activePadLayout, padGlyphHtml, setPadLayout } from './pad-layout.js'
 import { createPopupFocus, YOMITAN_FOCUS } from './popup-focus.js'
+import { createYomitanContext } from './yomitan-context.js'
 import { ReadingHold } from './reading-hold.js'
 import { installPointerDiagnostics, pointerTrace, pointerTracing } from './pointer-diagnostics.js'
 import { PopupLeave, gapBetween, inRect, lineAround } from './popup-leave.js'
@@ -5788,6 +5789,10 @@ async function capturePopups() {
     remote,
     log,
     window: 'overlay',
+    onContent: createYomitanContext(
+      (command, args) => native.invoke(command, args),
+      () => hostedEngine === 'yomitan' && languageNow() === 'en'
+    ),
     // A popup opens and closes between two ticks of the region loop; 100 ms of
     // missing rectangle is 100 ms in which its first click is thrown away and
     // counted as a dismissal.

@@ -288,6 +288,7 @@ export function stylePopupFrames(Popup, { fallbackTheme } = {}) {
  * @param {{
  *   log: (value: object) => void,
  *   onChange?: () => void,
+ *   onContent?: (popup: object, details: object | null, ready?: boolean) => void,
  *   window?: string,
  *   remote?: {frameId: number, offset: () => Promise<[number, number]>}
  * }} options
@@ -295,7 +296,7 @@ export function stylePopupFrames(Popup, { fallbackTheme } = {}) {
  *   at any time. Instances are never removed: the factory keeps them for reuse, and a
  *   hidden popup answers `isVisibleSync() === false` rather than disappearing.
  */
-export async function observePopups({ log, onChange, window: label, remote } = {}) {
+export async function observePopups({ log, onChange, onContent, window: label, remote } = {}) {
   const [{ PopupFactory }, { Popup }] = await Promise.all([
     import(chrome.runtime.getURL('js/app/popup-factory.js')),
     import(chrome.runtime.getURL('js/app/popup.js'))
@@ -309,10 +310,10 @@ export async function observePopups({ log, onChange, window: label, remote } = {
   // One realm, one set of wrappers, however many callers ask.
   if (PopupFactory.prototype[OBSERVED]) {
     for (const popup of PopupFactory.prototype[OBSERVED].popups) popups.add(popup)
-    PopupFactory.prototype[OBSERVED].listeners.add({ popups, note, onChange })
+    PopupFactory.prototype[OBSERVED].listeners.add({ popups, note, onChange, onContent })
     return { popups }
   }
-  const shared = { popups: new Set(), listeners: new Set([{ popups, note, onChange }]) }
+  const shared = { popups: new Set(), listeners: new Set([{ popups, note, onChange, onContent }]) }
   PopupFactory.prototype[OBSERVED] = shared
 
   const fanOut = (fn) => {
@@ -340,7 +341,10 @@ export async function observePopups({ log, onChange, window: label, remote } = {
   const { withExtent } = await import(new URL('/ui/popup-geometry.js', location.href).href)
 
   const show = Popup.prototype.showContent
+  const contentRequests = new WeakMap()
   Popup.prototype.showContent = function (details, ...rest) {
+    const request = {}
+    contentRequests.set(this, request)
     // A range beginning at a line boundary carries a zero-width rectangle at the end
     // of the *previous* line, and Yomitan would rather open the popup there than
     // below the word. See `withExtent`.
@@ -349,6 +353,7 @@ export async function observePopups({ log, onChange, window: label, remote } = {
       if (real.length !== details.sourceRects.length) details = { ...details, sourceRects: real }
     }
     const anchor = boundingRect(details?.sourceRects)
+    if (rest[0]) fanOut((l) => l.onContent?.(this, rest[0], false))
     const result = show.call(this, details, ...rest)
     // A rectangle that arrives late is a window in which the first click is thrown
     // away, so the change is announced before it is awaited as well as after.
@@ -357,6 +362,7 @@ export async function observePopups({ log, onChange, window: label, remote } = {
       () => {
         fanOut((l) => {
           l.onChange?.()
+          if (contentRequests.get(this) === request && rest[0]) l.onContent?.(this, rest[0])
           // Geometry only: never a headword, never a definition. The anchor is the
           // rectangle Yomitan positioned against — the difference between it and the
           // word the reader pointed at is the whole of an "the popup is in the wrong
@@ -375,7 +381,11 @@ export async function observePopups({ log, onChange, window: label, remote } = {
   const hide = Popup.prototype.hide
   Popup.prototype.hide = function (...args) {
     const result = hide.apply(this, args)
-    fanOut((l) => l.onChange?.())
+    contentRequests.delete(this)
+    fanOut((l) => {
+      l.onChange?.()
+      l.onContent?.(this, null)
+    })
     return result
   }
 

@@ -3997,6 +3997,8 @@ fn main() {
         reader::openai_compatible::explain_api_save,
         reader::openai_compatible::explain_api_remove_key,
         reader::openai_compatible::explain_api_check,
+        reader::word_context::explain_word_context,
+        reader::word_context::save_word_context,
         reader::yomitan_install::install_yomitan_native_host,
         reader::yomitan_host::yomitan_host_status,
         reader::yomitan_host::yomitan_api_check,
