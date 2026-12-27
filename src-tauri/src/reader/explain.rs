@@ -16,15 +16,15 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::process::Child;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::{ChildStderr, ChildStdout};
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 
 /// The requestId of the run whose events are still wanted. A new run (or a
 /// cancel) replaces it, after which the superseded run stops emitting.
-static ACTIVE_REQUEST: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_REQUEST: LazyLock<watch::Sender<u64>> = LazyLock::new(|| watch::channel(0).0);
 /// The running CLI process, tagged with the requestId that spawned it so a
 /// superseded run never waits on (or kills) a newer run's child.
 static CHILD: Mutex<Option<(u64, Child)>> = Mutex::const_new(None);
@@ -77,7 +77,7 @@ async fn kill_own(request_id: u64) {
 
 #[tauri::command]
 pub async fn explain_cancel() -> Result<(), String> {
-    ACTIVE_REQUEST.store(0, Ordering::SeqCst);
+    ACTIVE_REQUEST.send_replace(0);
     kill_current().await;
     Ok(())
 }
@@ -90,15 +90,26 @@ pub async fn explain_run(
     model: Option<String>,
     prompt: String,
 ) -> Result<(), String> {
+    if provider == "openai-compatible" {
+        let mut active = ACTIVE_REQUEST.subscribe();
+        ACTIVE_REQUEST.send_replace(request_id);
+        kill_current().await;
+        let result = tokio::select! {
+            biased;
+            _ = active.wait_for(|id| *id != request_id) => return Ok(()),
+            result = super::openai_compatible::explain(&app, prompt) => result,
+        };
+        if *ACTIVE_REQUEST.borrow() == request_id {
+            emit(&app, "explain:done", request_id, result?);
+        }
+        return Ok(());
+    }
     if provider == "kimochi" {
         // Kimochi cloud streams over HTTP instead of a CLI. Taking over as the active run stops a
         // superseded run (CLI or HTTP) from emitting; a CLI still running is killed.
-        ACTIVE_REQUEST.store(request_id, Ordering::SeqCst);
+        ACTIVE_REQUEST.send_replace(request_id);
         kill_current().await;
-        return crate::cloud::explain(app, request_id, prompt, move || {
-            ACTIVE_REQUEST.load(Ordering::SeqCst) == request_id
-        })
-        .await;
+        return crate::cloud::explain(app, request_id, prompt, move || *ACTIVE_REQUEST.borrow() == request_id).await;
     }
     let model = model.unwrap_or_default();
     if !model.is_empty() {
@@ -139,7 +150,7 @@ pub async fn explain_run(
 
     // Take over as the active run; the previous CLI (if any) is killed when
     // we claim the child slot below.
-    ACTIVE_REQUEST.store(request_id, Ordering::SeqCst);
+    ACTIVE_REQUEST.send_replace(request_id);
 
     // The prompt is fed on stdin, which is closed afterwards so the CLI starts.
     // Neutral cwd: keeps claude from loading a project's CLAUDE.md/hooks and
@@ -174,7 +185,7 @@ pub async fn explain_run(
         *guard = Some((request_id, child));
     }
 
-    let is_current = || ACTIVE_REQUEST.load(Ordering::SeqCst) == request_id;
+    let is_current = || *ACTIVE_REQUEST.borrow() == request_id;
 
     // Drain stderr concurrently so a chatty CLI can't deadlock on a full pipe.
     let stderr_task = tokio::spawn(async move {

@@ -56,7 +56,7 @@ export interface Line {
 }
 
 /** "kimochi" streams from Kimochi cloud (needs a signed-in account); the others run a local CLI. */
-export type ExplainProvider = 'codex' | 'claude' | 'kimochi'
+export type ExplainProvider = 'codex' | 'claude' | 'kimochi' | 'openai-compatible'
 
 export type ThemePref = 'dark' | 'light' | 'system'
 export type ResolvedTheme = 'dark' | 'light'

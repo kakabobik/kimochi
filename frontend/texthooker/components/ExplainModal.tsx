@@ -20,11 +20,13 @@ export function ExplainModal() {
 
   const settings = getSettings()
   const providerLabel =
-    settings.explainProvider === 'kimochi'
-      ? 'Kimochi cloud'
-      : settings.explainProvider === 'claude'
-        ? `Claude · ${settings.explainClaudeModel || 'default'}`
-        : `Codex${settings.explainCodexModel ? ` · ${settings.explainCodexModel}` : ''}`
+    settings.explainProvider === 'openai-compatible'
+      ? 'OpenAI-compatible API'
+      : settings.explainProvider === 'kimochi'
+        ? 'Kimochi cloud'
+        : settings.explainProvider === 'claude'
+          ? `Claude · ${settings.explainClaudeModel || 'default'}`
+          : `Codex${settings.explainCodexModel ? ` · ${settings.explainCodexModel}` : ''}`
 
   const busy = state.status === 'loading' || state.status === 'streaming'
 
@@ -67,11 +69,13 @@ export function ExplainModal() {
           <div className="log-explain-waiting">
             <Spinner label="Waiting" />
             Waiting for{' '}
-            {settings.explainProvider === 'kimochi'
-              ? 'Kimochi cloud'
-              : settings.explainProvider === 'claude'
-                ? 'Claude'
-                : 'Codex'}
+            {settings.explainProvider === 'openai-compatible'
+              ? 'OpenAI-compatible API'
+              : settings.explainProvider === 'kimochi'
+                ? 'Kimochi cloud'
+                : settings.explainProvider === 'claude'
+                  ? 'Claude'
+                  : 'Codex'}
             …
           </div>
         ) : (

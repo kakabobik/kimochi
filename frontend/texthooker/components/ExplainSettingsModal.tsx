@@ -5,6 +5,7 @@ import { updateSettings } from '@texthooker/lib/settings'
 import { defaultExplainPrompt, explainTemplate, isDefaultExplainPrompt } from '@texthooker/lib/explainPrompt'
 import type { ExplainProvider, Settings } from '@texthooker/lib/types'
 import { useAccount } from '../../bridge/account'
+import { ExplainApiSettings } from './ExplainApiSettings'
 import { useLanguage } from '../../bridge/useLanguage'
 
 interface Props {
@@ -62,11 +63,14 @@ export function ExplainSettingsModal({ open, onOpenChange, settings }: Props) {
                 options={[
                   { value: 'kimochi', label: 'Kimochi cloud' },
                   { value: 'codex', label: 'Codex CLI' },
+                  { value: 'openai-compatible', label: 'OpenAI-compatible API' },
                   { value: 'claude', label: 'Claude CLI' }
                 ].filter((o) => o.value !== 'kimochi' || cloud || settings.explainProvider === 'kimochi')}
               />
             </SettingsRow>
-            {settings.explainProvider === 'kimochi' ? (
+            {settings.explainProvider === 'openai-compatible' ? (
+              open && <ExplainApiSettings />
+            ) : settings.explainProvider === 'kimochi' ? (
               <SettingsRow
                 label="Kimochi cloud"
                 description={

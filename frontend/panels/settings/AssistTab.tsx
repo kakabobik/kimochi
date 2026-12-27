@@ -51,13 +51,15 @@ function AssistSections({ settings }: { settings: Settings }): ReactNode {
   const provider = shownProvider(settings.translationProvider, cloud)
 
   const explainSummary =
-    settings.explainProvider === 'kimochi'
-      ? cloud
-        ? 'Kimochi cloud'
-        : 'Kimochi cloud (needs Kimochi Cloud)'
-      : settings.explainProvider === 'claude'
-        ? `Claude CLI · ${settings.explainClaudeModel}`
-        : `Codex CLI${settings.explainCodexModel ? ` · ${settings.explainCodexModel}` : ''}`
+    settings.explainProvider === 'openai-compatible'
+      ? 'OpenAI-compatible API'
+      : settings.explainProvider === 'kimochi'
+        ? cloud
+          ? 'Kimochi cloud'
+          : 'Kimochi cloud (needs Kimochi Cloud)'
+        : settings.explainProvider === 'claude'
+          ? `Claude CLI · ${settings.explainClaudeModel}`
+          : `Codex CLI${settings.explainCodexModel ? ` · ${settings.explainCodexModel}` : ''}`
 
   return (
     <div className="texthooker">
