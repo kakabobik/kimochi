@@ -245,6 +245,7 @@ test('Read along sends the matched word to Explain even when Yomitan searched pa
   const shown = []
   frontend._popup = { showContent: async (_anchor, details) => shown.push(details) }
   frontend._getOptionsContext = async () => ({ url: 'https://example.test' })
+  frontend._textScanner._scanLength = 16
   frontend._textScanner._themeController = { computeSiteTheme: () => 'light' }
   frontend._application = {
     api: {
