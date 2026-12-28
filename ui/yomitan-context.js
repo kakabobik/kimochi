@@ -1,9 +1,9 @@
 /* eslint @typescript-eslint/explicit-function-return-type: "off" -- Plain JS runtime glue. */
 
-/** Yomitan sends the matched text and its sentence, including the selected occurrence's offset. */
+/** Pointer scans use a matched query. Controller lookups provide the match separately from lookahead. */
 export function lookupContext(details) {
   if (details?.params?.type !== 'terms') return null
-  const word = details.params.query?.trim()
+  const word = (details.kimochiMatchedText ?? details.params.query)?.trim()
   const sentence = details.state?.sentence
   if (!word || !sentence?.text?.trim()) return null
   return { word, sentence: sentence.text, offset: Number.isSafeInteger(sentence.offset) ? sentence.offset : null }

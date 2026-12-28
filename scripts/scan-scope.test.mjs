@@ -17,6 +17,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { lookupContext } from '../ui/yomitan-context.js'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const SCAN_SELECTOR = '[data-yomitan-scan]'
@@ -165,6 +166,8 @@ test('text marked data-no-scan is never read, even where everything else scans',
 
 // --- frontend-mode.js, with the vendored Frontend replaced by a stand-in. -------------------
 
+let frontendModeInstance = 0
+
 async function loadFrontendMode() {
   const calls = []
   class Frontend {
@@ -200,7 +203,7 @@ async function loadFrontendMode() {
     ]
   })
   const code = Buffer.from(outputFiles[0].contents).toString('base64')
-  const mode = await import(`data:text/javascript;base64,${code}`)
+  const mode = await import(`data:text/javascript;base64,${code}#${frontendModeInstance++}`)
   return { mode, Frontend, calls }
 }
 
@@ -234,6 +237,42 @@ test("a document that never sets a scope keeps Yomitan's default of scanning eve
   const frontend = new Frontend()
   await frontend.prepare()
   assert.equal(frontend._textScanner.includeSelector, null)
+})
+
+test('Read along sends the matched word to Explain even when Yomitan searched past it', async () => {
+  const { mode, Frontend } = await loadFrontendMode()
+  const frontend = new Frontend()
+  const shown = []
+  frontend._popup = { showContent: async (_anchor, details) => shown.push(details) }
+  frontend._getOptionsContext = async () => ({ url: 'https://example.test' })
+  frontend._textScanner._themeController = { computeSiteTheme: () => 'light' }
+  frontend._application = {
+    api: {
+      async termsFind(query) {
+        assert.equal(query, 'current time.')
+        return { dictionaryEntries: [{}], originalTextLength: 'current'.length }
+      }
+    }
+  }
+  await frontend.prepare()
+
+  const sentence = 'Please enter the current time.'
+  const offset = sentence.indexOf('current')
+  assert.deepEqual(
+    await mode.lookupText({
+      text: sentence.slice(offset),
+      sentence,
+      offset,
+      rect: { x: 0, y: 0, width: 10, height: 10 }
+    }),
+    { shown: true, length: 7 }
+  )
+  assert.equal(shown[0].params.query, 'current time.')
+  assert.deepEqual(lookupContext(shown[0]), { word: 'current', sentence, offset })
+  assert.deepEqual(
+    lookupContext({ params: { type: 'terms', query: 'current' }, state: { sentence: { text: sentence, offset } } }),
+    { word: 'current', sentence, offset }
+  )
 })
 
 // --- Who sets the scope, and who carries the marker. ----------------------------------------

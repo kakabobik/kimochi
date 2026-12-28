@@ -116,6 +116,8 @@ export async function lookupText({ text, sentence = '', offset = 0, rect }) {
       focus: false,
       historyMode: 'clear',
       params: { type, query: type === 'kanji' ? query.slice(0, 1) : query, wildcards: 'off' },
+      // The display query contains lookahead for dictionary matching. Only the matched text is selected.
+      kimochiMatchedText: type === 'terms' && originalTextLength > 0 ? query.slice(0, originalTextLength) : '',
       state: {
         focusEntry: 0,
         optionsContext,
