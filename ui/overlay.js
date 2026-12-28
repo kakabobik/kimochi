@@ -2096,7 +2096,7 @@ function hookAligned(annotations) {
       queueMicrotask(syncHookCard)
     }
   }
-  if (whole) hookGlyphsFrom(placed, annotations, { cx, cy, fw, fh })
+  if (whole && textStyle(languageNow()).fullWidth) hookGlyphsFrom(placed, annotations, { cx, cy, fw, fh })
   let box = null
   if (fresh && !stays) {
     box = found
@@ -2296,6 +2296,7 @@ function hookCardView() {
   if (hidden) return null
   const game = hookGame()
   const auto = hookAutoAlign()
+  const style = textStyle(languageNow())
   const fontPx = game.text
     ? Math.max(8, game.text * bounds.height)
     : Math.min(HOOK_TEXT_POINTS[1], Math.max(HOOK_TEXT_POINTS[0], hookSet().textSize * bounds.height))
@@ -2405,7 +2406,9 @@ function hookCardView() {
     // box's text to its box. Before a reading finds the line, and for a line too short to measure,
     // the spacing the game's lines have had so far (`hook.spacing`, a share of the size).
     const learned = hook.spacing?.exe === hookKey() ? hook.spacing.em * fontPx : 0
-    let spacing = learned
+    // Proportional text keeps its font's natural advances. Uniform spacing fitted to
+    // an OCR box can squeeze narrow letters together even when the row fits its width.
+    let spacing = style.fullWidth ? learned : 0
     // Only from a reading of exactly the line: one taken while the game was still typing it out
     // is short, and spread over the whole line it squeezes the glyphs together.
     const exactRead = Boolean(own && hook.found?.exact)
@@ -2460,7 +2463,7 @@ function hookCardView() {
         (known && Math.abs(fitted / fontPx - known.em) > HOOK_FIT_AGREE)
       )
         trusted = false
-      else {
+      else if (style.fullWidth) {
         spacing = fitted
         if (hook.spacing?.line !== hook.line || hook.spacing.exe !== hookKey()) {
           const before = hook.spacing?.exe === hookKey() ? hook.spacing : null
@@ -2547,6 +2550,7 @@ function hookCardView() {
     let glyphWidth = 0
     const glyphs = hook.glyphs
     if (
+      style.fullWidth &&
       glyphs?.line === hook.line &&
       cardRows &&
       cardRows.length === glyphs.rows.length &&
@@ -2736,7 +2740,7 @@ function hookCardView() {
     // Its rows are words apart in a language that spaces its words (hook-card.js `setText`).
     spaced: languageOf(languageNow()).spaces,
     // In the language being read (its font: `--kimochi-text-font`, `applyTextStyle`).
-    lang: textStyle(languageNow()).lang
+    lang: style.lang
   }
 }
 
