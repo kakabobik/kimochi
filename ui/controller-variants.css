@@ -821,10 +821,12 @@
 }
 
 [data-cm-variant] .cm-word-explain {
-  top: 46%;
+  top: auto;
+  bottom: 12px;
   left: 50%;
+  transform: translateX(-50%);
   box-sizing: border-box;
-  width: min(810px, 86vw);
+  width: min(920px, calc(100vw - 28px));
   gap: 12px;
 }
 
@@ -832,6 +834,7 @@
   overflow: auto;
   min-height: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.65;
 }
 
@@ -848,7 +851,7 @@
 .cm-word-explain button:hover,
 .cm-word-explain button[data-pointed],
 .cm-word-explain button[aria-pressed='true'] {
-  outline: 2px solid var(--cm-accent);
+  outline: 2px solid var(--cm-accent, #2473aa);
   outline-offset: -2px;
 }
 
@@ -866,4 +869,38 @@
   border-radius: 50%;
   background: #111;
   pointer-events: none;
+}
+
+.cm-word-explain-inline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 58vh;
+  font-size: clamp(16px, 2.4vh, 23px);
+  pointer-events: auto;
+}
+
+.cm-word-explain-inline header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cm-word-explain-inline button {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.cm-word-explain-inline .cm-word-explain-lines button {
+  display: inline-block;
+  max-width: 100%;
+  border-color: transparent;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

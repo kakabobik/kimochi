@@ -590,7 +590,8 @@ let hookKeyHeld = false
 /** A dictionary pop-up is showing: a card shown with the key stays while one opened from it is up. */
 const hookPopupOpen = () => Boolean(extensionPopupRect) || [...livePopups].some((popup) => popup.isVisibleSync?.())
 /** Auto align reads the screen with OCR: only while there is a card to align. */
-const alignOn = () => hookMode() && Boolean(hookSource()) && hookAutoAlign() && hookCardOn()
+const dockHookSubtitles = () => nativeGamescope && languageNow() === 'en'
+const alignOn = () => hookMode() && Boolean(hookSource()) && !dockHookSubtitles() && hookAutoAlign() && hookCardOn()
 /** OCR runs on its own beside reliable text: to align the card, or to read the other text. */
 const hookOcrOn = () => alignOn() || otherTextAutoOn()
 /** The OCR engine in use (Auto align uses the scan engine too). */
@@ -1148,10 +1149,17 @@ controller = createController({
       : state.geometry && state.annotations.length
         ? logSections(scanGroups(state.annotations, setting('textOverlayGrouping') ?? {}))
         : null,
+  explanationHost: () => {
+    const card = hookMode() ? hook.card?.element : null
+    return card && !card.hidden ? card : null
+  },
   scanForExplanation: () => performScan(),
   explanationChanged: () => void publishRegions(),
   log: (record) => log(record),
-  modeChanged: (mode) => holdForController(mode !== 'idle'),
+  modeChanged: (mode) => {
+    holdForController(mode !== 'idle')
+    if (mode === 'explain' || (mode === 'idle' && hookMode())) syncHookCard()
+  },
   left: () => leftReading(),
   unavailable: (label, reason) => sayUnavailable(label, reason),
   // Read along as the full-screen dictionary (Settings → Overlay → Game Mode): with the Yomitan API, its
@@ -2272,7 +2280,7 @@ function hookCardHidden(bounds) {
   if (!hookSource()) return 'no-game'
   if (!state.origin) return 'no-display'
   if (!bounds?.width || !bounds?.height) return 'no-window'
-  if (!overlayTextOn()) return 'overlay-off'
+  if (!overlayTextOn() && controller?.mode !== 'explain') return 'overlay-off'
   if (state.sourceWindow?.settling && !state.detached) return 'window-settling'
   // Off, the card still comes up to be read along (or set up from the game menu).
   const held = Boolean(hook.card?.dragging()) || Boolean(controller?.holdsText) || Boolean(controller?.holdsCard)
@@ -2303,7 +2311,8 @@ function hookCardView() {
   }
   if (hidden) return null
   const game = hookGame()
-  const auto = hookAutoAlign()
+  const docked = dockHookSubtitles()
+  const auto = !docked && hookAutoAlign()
   const style = textStyle(languageNow())
   const fontPx = game.text
     ? Math.max(8, game.text * bounds.height)
@@ -2314,7 +2323,7 @@ function hookCardView() {
   // How far in each row of the card starts, past the first (a quote's second row under the
   // character after 「), where a reading measured the game's.
   let indents = null
-  const saved = (auto ? (game.ocrBox ?? game.box) : game.box) ?? null
+  const saved = docked ? null : ((auto ? (game.ocrBox ?? game.box) : game.box) ?? null)
   const ox = bounds.x - state.origin.x
   const oy = bounds.y - state.origin.y
   let where
@@ -2731,6 +2740,7 @@ function hookCardView() {
     theme = resolveOverlayCardAppearance({ appearance: 'app' }, setting('appearance'), systemDark.matches)
   if (gameRows) lines = gameRows.length
   return {
+    docked,
     text: gameRows && !example ? gameRows.join('\n') : shownText,
     example,
     ...where,
@@ -2810,7 +2820,7 @@ function syncHookCard() {
       .catch((error) => log({ check: 'hook-card-map-failed', error: String(error?.message ?? error) }))
       .finally(() => (hook.mapping = false))
   }
-  const glide = hook.glide
+  const glide = hook.glide && !view?.docked
   hook.glide = false
   hook.card.show(view && { ...view, glide })
   const origin = state.origin

@@ -126,6 +126,8 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
         #[cfg(target_os = "linux")]
         let mut reported_trackpad = None;
         #[cfg(target_os = "linux")]
+        let mut diagnostic_held = false;
+        #[cfg(target_os = "linux")]
         let mut direct = crate::platform::steam_hid::Reader::with_desktop();
         #[cfg(target_os = "linux")]
         let mut previous_system_menu = false;
@@ -344,6 +346,15 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
             if stale {
                 let _ = app.emit("gamepad", &state);
                 broadcast = Some((state, Instant::now()));
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let button = crate::platform::steam_hid::LEFT_BOTTOM_GRIP;
+                let held = physical.iter().any(|pad| pad.get(button) == Some(&true));
+                if held && !diagnostic_held {
+                    crate::platform::gamescope::save_dev_screenshot(&app);
+                }
+                diagnostic_held = held;
             }
             #[cfg(target_os = "linux")]
             if !navigating() {

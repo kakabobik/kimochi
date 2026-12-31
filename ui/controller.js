@@ -194,6 +194,7 @@ export function scrollSpeed(y) {
  *   the Text Hooker's panel, placing the card and Read along; a click outside then closes it
  * @param {() => (string[]|null)} [context.sections] the drawn scan's sections as the Log shows them
  *   (ui/log-sections.js `logSections`), for the full-screen dictionary; null when there are none
+ * @param {() => HTMLElement|null} [context.explanationHost] the visible subtitle card, when present
  * @param {() => Promise<boolean>} [context.scanForExplanation] refresh the paused window's OCR
  * @param {() => void} [context.explanationChanged] publish the Gaming Mode explanation panel's input region
  */
@@ -2034,7 +2035,7 @@ export function createController(context) {
      * first, it found none: "No words to look up in this text").
      */
     get holdsText() {
-      return (mode === 'words' || mode === 'dictionary') && !historical
+      return ((mode === 'words' || mode === 'dictionary') && !historical) || mode === 'explain'
     },
     /** The hook's status or line changed: the Text Hooker panel, if open, shows it now. */
     hookChanged() {
@@ -2128,8 +2129,9 @@ export function createController(context) {
       controls.setButtons(context.buttons())
       controls.reset()
       setMode('explain')
+      const subtitleCard = context.explanationHost?.()
       const panel = createWordExplanation(
-        host,
+        subtitleCard ?? host,
         (command, args) => native.invoke(command, args),
         close,
         context.explanationChanged

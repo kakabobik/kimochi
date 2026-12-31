@@ -12,7 +12,9 @@ export function createWordExplanation(host, invoke, close, changed) {
   }
 
   const root = element('section', host)
-  root.className = 'cm-history cm-word-explain'
+  const docked = host.classList.contains('hook-card')
+  root.className = docked ? 'cm-word-explain cm-word-explain-inline' : 'cm-history cm-word-explain'
+  if (docked) host.setAttribute('data-explaining', '')
   root.lang = 'ru'
   const header = element('header', root)
   element('strong', header, 'Выбери слово')
@@ -130,6 +132,7 @@ export function createWordExplanation(host, invoke, close, changed) {
     remove() {
       resize.disconnect()
       root.remove()
+      if (docked) host.removeAttribute('data-explaining')
     }
   }
 }

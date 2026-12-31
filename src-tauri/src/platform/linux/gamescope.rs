@@ -79,6 +79,35 @@ pub fn control_heartbeat(window: &tauri::WebviewWindow) -> Result<(), String> {
 pub fn active() -> bool {
     kimochi_capture::gamescope_portal_now()
 }
+/// The Deck's L5 saves a user-requested frame in the isolated Dev profile.
+pub fn save_dev_screenshot(app: &tauri::AppHandle) {
+    if std::env::var_os("KIMOCHI_DECK_DEV").is_none() || !active() {
+        return;
+    }
+    let Ok(data) = app.path().app_data_dir() else { return };
+    let directory = data.join("diagnostic-screenshots");
+    std::thread::spawn(move || {
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            std::fs::create_dir_all(&directory)?;
+            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis();
+            let path = directory.join(format!("deck-{stamp}.png"));
+            let status = std::process::Command::new("/usr/bin/gamescopectl")
+                .arg("screenshot")
+                .arg(path)
+                // Full composition includes the visible overlay layers in Gamescope.
+                .arg("3")
+                .status()?;
+            if !status.success() {
+                return Err(format!("gamescopectl exited with {status}").into());
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            eprintln!("Kimochi Dev diagnostic screenshot: {error}");
+        }
+    });
+}
+
 /// Steam keeps this process alive as the registered app, rather than a thin launcher.
 pub fn managed() -> bool {
     active()

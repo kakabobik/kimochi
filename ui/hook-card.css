@@ -380,3 +380,29 @@
 .hook-card[data-example] :is(.hook-card-text, .hook-card-text-ghost) {
   opacity: 0.85;
 }
+
+/* English Gaming Mode keeps the full subtitle on a fixed lower strip. */
+.hook-card[data-dev-docked] {
+  top: auto;
+  bottom: 12px;
+  left: max(14px, calc((100vw - 920px) / 2));
+  width: min(920px, calc(100vw - 28px)) !important;
+  transform: none !important;
+  padding: 10px 14px;
+}
+
+.hook-card[data-dev-docked] .hook-card-text {
+  width: auto !important;
+  min-height: 0 !important;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hook-card[data-explaining] :is(.hook-card-text, .hook-card-text-ghost) {
+  display: none;
+}
+
+.hook-card[data-explaining] {
+  z-index: 20;
+}

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 type Buttons = [(usize, u8); 23];
 const NONE: (usize, u8) = (0, 8);
 
+pub const LEFT_BOTTOM_GRIP: usize = 19;
 pub const RIGHT_PAD_CLICK: usize = 22;
 
 const DECK: Buttons = [

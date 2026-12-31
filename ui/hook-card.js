@@ -387,6 +387,7 @@ export function createHookCard(parent, hooks) {
     card.hidden = false
     card.dataset.ocrTheme = next.theme ?? 'dark'
     card.toggleAttribute('data-pending', Boolean(next.pending))
+    card.toggleAttribute('data-dev-docked', Boolean(next.docked))
     // An example (no line yet, its settings open in the game menu): marked so, and not looked up.
     card.toggleAttribute('data-example', Boolean(next.example))
     text.toggleAttribute('data-no-scan', Boolean(next.example))
