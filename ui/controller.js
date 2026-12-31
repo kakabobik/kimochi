@@ -45,6 +45,7 @@ import {
 } from './word-nav.js'
 import { boxUnits, nodesOf, spanRange, union, wordRect, wordSegments as segmentsOf } from './text-units.js'
 import { ControllerHistory } from './controller-history.js'
+import { createWordExplanation } from './controller-explain.js'
 import { ControllerCard, nextLook, stepValue, CARD_LOOKS, hookSummary, threadChoices } from './controller-card.js'
 import { stickTravel } from './region-select.js'
 import { GameDictionary } from './game-dictionary.js'
@@ -166,7 +167,7 @@ export function scrollSpeed(y) {
  * @param {() => {element: HTMLElement, node: Text, text: string, vertical: boolean, box: object}[]} [context.extraUnits]
  *   text to read along that is not in the scan's boxes (the Text Hooker's card), as `readUnits` has it
  * @param {(record: object) => void} context.log
- * @param {(mode: 'idle' | 'menu' | 'words' | 'dictionary' | 'history') => void} [context.modeChanged] the menu opened, word
+ * @param {(mode: 'idle' | 'menu' | 'words' | 'dictionary' | 'history' | 'explain') => void} [context.modeChanged] the menu opened, word
  *   mode started, or controller mode ended; automatic OCR stands still while it is anything but idle
  * @param {() => void} [context.left] the reader left controller mode on purpose (Back, Escape, the
  *   menu button, a mode's own shortcut again), not for another mode or because another app took the focus
@@ -193,10 +194,13 @@ export function scrollSpeed(y) {
  *   the Text Hooker's panel, placing the card and Read along; a click outside then closes it
  * @param {() => (string[]|null)} [context.sections] the drawn scan's sections as the Log shows them
  *   (ui/log-sections.js `logSections`), for the full-screen dictionary; null when there are none
+ * @param {() => Promise<boolean>} [context.scanForExplanation] refresh the paused window's OCR
+ * @param {() => void} [context.explanationChanged] publish the Gaming Mode explanation panel's input region
  */
 export function createController(context) {
   const { host, native } = context
   let mode = 'idle'
+  let explanation = null
   /**
    * The last few hundred things controller mode did (commands, modes, navigation), newest last, in
    * memory only: `window.__kimochiControllerTrace` for reading through a devtools inspector.
@@ -392,8 +396,9 @@ export function createController(context) {
   void native.listen('controller-nav-cancel', ({ payload } = {}) => {
     note('nav-cancel')
     context.log({ check: 'controller-cancelled', reason: payload?.reason ?? 'focus-elsewhere' })
-    void end()
+    void (mode === 'explain' ? close() : end())
   })
+  void native.listen('controller-trackpad', ({ payload }) => explanation?.trackpad(payload))
   /** A menu key (`controller-key` payload), from native or the overlay's own key events. */
   function takeKey(payload) {
     if (mode === 'idle' || context.padOnly?.()) return
@@ -518,7 +523,7 @@ export function createController(context) {
       const own = { dictionary: ['words', 'dictionary'], history: ['history'], card: ['card', 'place'] }[id] ?? []
       const was = mode
       if (own.includes(was)) return close()
-      await end()
+      await (was === 'explain' ? close() : end())
     }
     const status = context.status()
     let item = menuCatalog(status)[id]
@@ -617,6 +622,11 @@ export function createController(context) {
   async function end() {
     if (mode === 'idle') return
     generation++
+    if (explanation) {
+      explanation.remove()
+      explanation = null
+      context.explanationChanged()
+    }
     const wasWords = mode === 'words' || mode === 'dictionary'
     // Also from the radial menu opened over the full-screen view, which is still up beneath it.
     leaveDictionary()
@@ -686,6 +696,10 @@ export function createController(context) {
 
   function handle(command) {
     if (command.type === 'menu') return void close()
+    if (mode === 'explain') {
+      if (command.type === 'cancel') void close()
+      return
+    }
     if (mode === 'menu') {
       if (command.type === 'aim') menu.aim(command.x, command.y)
       else if (command.type === 'dir' && command.source !== 'stick' && !command.repeat) menu.direction(command.dir)
@@ -2044,7 +2058,7 @@ export function createController(context) {
     },
     /** True while the controller, not the mouse, is reading: the pointer must not drive lookups. */
     get drivesLookups() {
-      return (mode === 'words' && driver === 'controller') || mode === 'dictionary'
+      return (mode === 'words' && driver === 'controller') || mode === 'dictionary' || mode === 'explain'
     },
     /**
      * The pointer moved, in overlay coordinates. Moving it well clear of where it was, near the
@@ -2109,6 +2123,28 @@ export function createController(context) {
     },
     /** Run a menu item directly, without the menu: its own shortcut (see `runItem`). */
     runItem,
+    async explainWords() {
+      context.dismiss()
+      controls.setButtons(context.buttons())
+      controls.reset()
+      setMode('explain')
+      const panel = createWordExplanation(
+        host,
+        (command, args) => native.invoke(command, args),
+        close,
+        context.explanationChanged
+      )
+      explanation = panel
+      context.explanationChanged()
+      await setNav(true)
+      if (explanation !== panel) return
+      try {
+        if (!context.status().hooked) await context.scanForExplanation()
+        if (explanation === panel) panel.show(context.sections() ?? [])
+      } catch {
+        if (explanation === panel) panel.show([])
+      }
+    },
     /** Open recent text directly, sharing the radial menu's navigation ownership. */
     async recentText() {
       if (typeof context.history !== 'function') return
@@ -2125,7 +2161,7 @@ export function createController(context) {
       if (takesScreen()) return [{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }]
       const bounds = menu.bounds()
       const historyBounds = history.bounds()
-      return [bounds, historyBounds, cardPanel.bounds(), fullView?.bounds()].filter(Boolean)
+      return [bounds, historyBounds, cardPanel.bounds(), fullView?.bounds(), explanation?.bounds()].filter(Boolean)
     },
     /** A new scan was applied: in word mode, carry on over the new text from its first word. */
     scanChanged() {

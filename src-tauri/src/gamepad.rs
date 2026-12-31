@@ -124,6 +124,8 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
         #[cfg(not(windows))]
         let mut gilrs = Some(gilrs);
         #[cfg(target_os = "linux")]
+        let mut reported_trackpad = None;
+        #[cfg(target_os = "linux")]
         let mut direct = crate::platform::steam_hid::Reader::with_desktop();
         #[cfg(target_os = "linux")]
         let mut previous_system_menu = false;
@@ -250,7 +252,7 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
             #[allow(unused_mut)]
             let mut physical: Vec<Vec<bool>> = Vec::new();
             #[cfg(target_os = "linux")]
-            let (devices, active, buttons, axes) = {
+            let (devices, active, buttons, axes, right_pad) = {
                 direct.poll();
                 let mut devices = devices;
                 let mut pads = direct.pads();
@@ -277,16 +279,16 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
                 DIRECT_LIVE.store(chosen.is_some(), Ordering::SeqCst);
                 if let Some(chosen) = chosen {
                     let sample = pads.swap_remove(chosen).sample;
-                    (devices, Some(first + chosen), sample.buttons, sample.axes)
+                    (devices, Some(first + chosen), sample.buttons, sample.axes, sample.right_pad)
                 } else if !gaming && !physical.is_empty() {
                     // Desktop Mode: Steam's layout already turns the standard buttons into keys
                     // and the mouse for a desktop window, or into its virtual pad (read above) for
                     // a game, so reading them here too would act on presses twice. Only what the
                     // pad lacks is added: the back buttons and the trackpad clicks.
                     let buttons = physical.iter().fold(buttons, |buttons, pad| with_extras(buttons, pad));
-                    (devices, active, buttons, axes)
+                    (devices, active, buttons, axes, None)
                 } else {
-                    (devices, active, buttons, axes)
+                    (devices, active, buttons, axes, None)
                 }
             };
             #[cfg(target_os = "linux")]
@@ -343,6 +345,10 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
                 let _ = app.emit("gamepad", &state);
                 broadcast = Some((state, Instant::now()));
             }
+            #[cfg(target_os = "linux")]
+            if !navigating() {
+                reported_trackpad = None;
+            }
             // While the controller menu is open the controller drives the menu instead: the
             // overlay gets every change and nothing is dispatched, the menu's own chord
             // included (the overlay sees it pressed and closes itself).
@@ -350,6 +356,12 @@ pub fn start(app: &tauri::AppHandle, service: &Shared) {
                 #[cfg(target_os = "linux")]
                 {
                     direct_drove_nav |= direct_controller_live();
+                    let index = crate::platform::steam_hid::RIGHT_PAD_CLICK;
+                    let clicked = buttons.get(index) == Some(&true) && previous.get(index) != Some(&true);
+                    if right_pad != reported_trackpad || (clicked && right_pad.is_some()) {
+                        reported_trackpad = right_pad;
+                        let _ = app.emit("controller-trackpad", json!({ "position": right_pad, "clicked": clicked }));
+                    }
                     let unread = direct_seen.map_or(Duration::ZERO, |seen| seen.elapsed());
                     let ended = crate::platform::gamescope::active()
                         .then(|| ends_direct_navigation(direct_drove_nav, unread, direct.system_menu()))

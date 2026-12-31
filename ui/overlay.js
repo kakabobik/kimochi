@@ -967,7 +967,7 @@ controller = createController({
     if (id === 'pause') return void setManualPause(!manualPause, 'reader')
     // With the Text Hooker there is nothing to scan: Pause & scan reads along the hooked line.
     if (id === 'pause-scan') return pauseThen(hookMode() ? 'dictionary' : 'scan')
-    if (id === 'pause-read-along') return pauseThen('dictionary')
+    if (id === 'pause-read-along') return pauseThen('dictionary', nativeGamescope && languageNow() === 'en')
     if (id === 'controls' || id === 'ocr-settings') {
       // With the Text Hooker as the source, its settings (open at the hooked game's page).
       if (id === 'ocr-settings' && gameHookMode()) {
@@ -1148,6 +1148,8 @@ controller = createController({
       : state.geometry && state.annotations.length
         ? logSections(scanGroups(state.annotations, setting('textOverlayGrouping') ?? {}))
         : null,
+  scanForExplanation: () => performScan(),
+  explanationChanged: () => void publishRegions(),
   log: (record) => log(record),
   modeChanged: (mode) => holdForController(mode !== 'idle'),
   left: () => leftReading(),
@@ -1601,10 +1603,16 @@ function pauseAndWait() {
   return Promise.race([settled, new Promise((resolve) => setTimeout(() => resolve(false), 2500))])
 }
 /** Pause & scan / Pause & read along: the game paused first, then Scan or Read along on it. */
-async function pauseThen(item) {
+async function pauseThen(item, explain = false) {
+  if (explain && controller.mode !== 'idle') return
   readingPause.asked(manualPause)
   const paused = await pauseAndWait()
   log({ check: 'manual-pause-then', item, paused })
+  if (explain) {
+    readingPause.ran(paused)
+    if (paused) await controller.explainWords()
+    return
+  }
   await controller.runItem(item)
   readingPause.ran(controller.mode !== 'idle')
 }
@@ -7175,6 +7183,8 @@ for (const type of [
     type,
     (event) => {
       if (!isRealPointer(event) || !nativeGamescope || !controller || controller.mode === 'idle') return
+      if (controller.mode === 'explain' && event.target instanceof Element && event.target.closest('.cm-word-explain'))
+        return
       event.stopImmediatePropagation()
       if (event.cancelable) event.preventDefault()
     },

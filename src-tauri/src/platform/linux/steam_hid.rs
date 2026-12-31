@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 type Buttons = [(usize, u8); 23];
 const NONE: (usize, u8) = (0, 8);
 
+pub const RIGHT_PAD_CLICK: usize = 22;
+
 const DECK: Buttons = [
     (8, 7),
     (8, 5),
@@ -107,6 +109,7 @@ const TRIGGER_PRESSED: i16 = 16384;
 pub struct Sample {
     pub buttons: Vec<bool>,
     pub axes: Vec<f64>,
+    pub right_pad: Option<(i16, i16)>,
     /// The Steam or Quick Access button is down.
     pub system_menu: bool,
 }
@@ -153,6 +156,7 @@ fn decode(model: Model, report: &[u8]) -> Report {
                     system_menu: bit(report, (9, 5)) || bit(report, (14, 2)),
                     buttons: buttons(report, &DECK),
                     axes: axes(report, [48, 50, 52, 54]),
+                    right_pad: bit(report, (10, 4)).then(|| (word(report, 20), word(report, 22))),
                 }),
                 (Model::Controller2015, 1) => {
                     let mut axes = axes(report, [16, 18, 20, 22]);
@@ -164,6 +168,7 @@ fn decode(model: Model, report: &[u8]) -> Report {
                         system_menu: bit(report, (9, 5)),
                         buttons: buttons(report, &CONTROLLER_2015),
                         axes,
+                        right_pad: None,
                     })
                 }
                 (Model::Controller2015, 3) if report[4] == 1 => Report::Disconnected,
@@ -181,6 +186,7 @@ fn decode(model: Model, report: &[u8]) -> Report {
                     system_menu: bit(report, (4, 0)) || bit(report, (2, 4)),
                     buttons,
                     axes: axes(report, [10, 12, 14, 16]),
+                    right_pad: None,
                 })
             }
             [0x46 | 0x79, 1, ..] => Report::Disconnected,
@@ -432,6 +438,18 @@ mod tests {
         let mut r = report(Model::Controller2026);
         r[2] = 1 << 4;
         assert!(!state(Model::Controller2026, &r).buttons.contains(&true));
+    }
+
+    #[test]
+    fn deck_right_pad_has_coordinates_only_while_touched() {
+        let mut r = report(Model::Deck);
+        r[20..22].copy_from_slice(&1234i16.to_le_bytes());
+        r[22..24].copy_from_slice(&(-2345i16).to_le_bytes());
+        assert_eq!(state(Model::Deck, &r).right_pad, None);
+        r[10] |= 1 << 4;
+        assert_eq!(state(Model::Deck, &r).right_pad, Some((1234, -2345)));
+        r[10] |= 1 << 2;
+        assert!(state(Model::Deck, &r).buttons[RIGHT_PAD_CLICK]);
     }
 
     #[test]
